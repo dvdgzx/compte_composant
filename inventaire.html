@@ -1,0 +1,1678 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1e1b4b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Inventaire Dossier Client</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151f32',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Optimisations tactiles et ergonomie mobile */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* slate-100 */
+            color: #0f172a; /* slate-900 */
+            padding-bottom: 96px; /* Espace pour la barre inférieure fixe */
+        }
+
+        /* Masquer les flèches des inputs numériques */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+
+        /* Animations fluides pour les modales et toasts */
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+
+        /* Barre de défilement discrète */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900">
+
+    <!-- EN-TÊTE FIXE -->
+    <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+        <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="bg-indigo-600 p-2 rounded-xl shadow-inner">
+                    <i data-lucide="package-check" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight">Matériel Client</h1>
+                    <p class="text-[11px] text-slate-400 font-medium" id="autoSaveStatus">Sauvegarde auto active</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-2">
+                <!-- Bouton Bascule Gaucher / Droitier -->
+                <button onclick="toggleHandedness()" id="handednessBtn" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold transition border border-slate-700" title="Inverser la position des boutons (Droitier / Gaucher)">
+                    <i data-lucide="hand" class="w-4 h-4 text-amber-400"></i>
+                    <span id="handednessLabel">Droitier</span>
+                </button>
+
+                <!-- Bouton Historique -->
+                <button onclick="openHistoryModal()" class="relative flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 px-3 py-2 rounded-xl text-xs font-semibold transition border border-slate-700" title="Historique des dossiers">
+                    <i data-lucide="history" class="w-4 h-4 text-indigo-400"></i>
+                    <span class="hidden sm:inline">Historique</span>
+                    <span id="historyBadge" class="hidden bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+                </button>
+
+                <!-- Bouton Nouveau / Réinitialiser -->
+                <button onclick="openResetModal()" class="flex items-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 active:scale-95 text-rose-300 px-3 py-2 rounded-xl text-xs font-semibold transition border border-rose-500/30" title="Nouveau dossier">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    <span>Nouveau</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENU PRINCIPAL -->
+    <main class="max-w-2xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+        <!-- SECTION 1 : INFORMATIONS DU DOSSIER -->
+        <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                    <i data-lucide="folder-kanban" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    Informations du dossier
+                </h2>
+                <span id="dossierStatusPill" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                    En cours
+                </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- Numéro / Nom du dossier -->
+                <div>
+                    <label for="dossierId" class="block text-xs font-semibold text-slate-700 mb-1">N° / Nom Dossier <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <input type="text" id="dossierId" required placeholder="Ex: DOS-2026-042" 
+                            class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 font-medium transition"
+                            oninput="handleMetaChange()">
+                    </div>
+                    <p id="dossierIdError" class="hidden text-[11px] font-medium text-rose-600 mt-1">Champ obligatoire</p>
+                </div>
+
+                <!-- Nom du client -->
+                <div>
+                    <label for="clientName" class="block text-xs font-semibold text-slate-700 mb-1">Client / Société <span class="text-rose-500">*</span></label>
+                    <div class="relative">
+                        <input type="text" id="clientName" required placeholder="Ex: Dupont SA" 
+                            class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 font-medium transition"
+                            oninput="handleMetaChange()">
+                    </div>
+                    <p id="clientNameError" class="hidden text-[11px] font-medium text-rose-600 mt-1">Champ obligatoire</p>
+                </div>
+
+                <!-- Date -->
+                <div>
+                    <label for="dossierDate" class="block text-xs font-semibold text-slate-700 mb-1">Date</label>
+                    <input type="date" id="dossierDate" 
+                        class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 font-medium transition"
+                        onchange="handleMetaChange()">
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2 : RECHERCHE, FILTRES ET AJOUT DE COMPOSANT -->
+        <section class="space-y-2.5">
+            <div class="flex gap-2">
+                <!-- Barre de recherche -->
+                <div class="relative flex-1">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+                    </div>
+                    <input type="text" id="searchInput" placeholder="Rechercher (ex: UTP, HDMI, Souris...)" 
+                        class="w-full bg-white border border-slate-300 text-slate-900 text-sm rounded-xl pl-9 pr-8 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 shadow-sm transition"
+                        oninput="renderComponents()">
+                    <button id="clearSearchBtn" onclick="clearSearch()" class="hidden absolute inset-y-0 right-0 pr-2.5 flex items-center text-slate-400 hover:text-slate-600">
+                        <i data-lucide="x-circle" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Bouton Ajouter Composant -->
+                <button onclick="openAddComponentModal()" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white px-3.5 py-2.5 rounded-xl font-semibold text-sm shadow-sm flex items-center gap-1.5 shrink-0 transition">
+                    <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
+                    <span>Ajouter</span>
+                </button>
+            </div>
+
+            <!-- Filtres rapides (Tous vs Sélectionnés & Catégories) -->
+            <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1">
+                <div class="flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-xl shrink-0">
+                    <button id="filterAllBtn" onclick="setFilterMode('all')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm">
+                        Tous (<span id="countAll">0</span>)
+                    </button>
+                    <button id="filterSelectedBtn" onclick="setFilterMode('selected')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+                        Sélectionnés (<span id="countSelected">0</span>)
+                    </button>
+                </div>
+
+                <!-- Tri / Groupement rapide -->
+                <button onclick="toggleGroupView()" id="groupToggleBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0 transition">
+                    <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600"></i>
+                    <span id="groupToggleText">Groupés</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- SECTION 3 : LISTE DES COMPOSANTS -->
+        <section id="componentsContainer" class="space-y-4">
+            <!-- Généré dynamiquement par JavaScript -->
+        </section>
+
+    </main>
+
+    <!-- BARRE INFÉRIEURE FIXE (RÉSUMÉ & ACTION) -->
+    <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.08)]">
+        <div id="bottomBarContainer" class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-50 border border-indigo-100 px-3 py-1.5 rounded-xl text-center min-w-[64px]">
+                    <span class="block text-lg font-extrabold text-indigo-700 leading-none" id="totalItemsCount">0</span>
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-500">Pièces</span>
+                </div>
+                <div>
+                    <p class="text-xs font-bold text-slate-800" id="totalRefsText">0 référence sélectionnée</p>
+                    <p class="text-[11px] text-slate-500 truncate max-w-[140px] sm:max-w-[220px]" id="footerDossierPreview">Dossier non renseigné</p>
+                </div>
+            </div>
+
+            <button onclick="openSummaryModal()" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-sm px-4 sm:px-5 py-3 rounded-xl shadow-md shadow-indigo-600/20 flex items-center gap-2 transition">
+                <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                <span>Récapitulatif</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODALES (DIALOGUES SANS ALERT/CONFIRM)     -->
+    <!-- ========================================== -->
+
+    <!-- 1. MODALE RÉCAPITULATIF & EXPORT -->
+    <div id="summaryModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90vh] flex flex-col animate-slide-up overflow-hidden">
+            <!-- Header Modale -->
+            <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="file-check-2" class="w-5 h-5 text-indigo-400"></i>
+                    <h3 class="font-bold text-base">Récapitulatif du Dossier</h3>
+                </div>
+                <button onclick="closeModal('summaryModal')" class="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Corps Modale (Scrollable) -->
+            <div class="p-5 overflow-y-auto space-y-4 flex-1">
+                <!-- Carte Info Dossier -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-1.5 text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Dossier :</span>
+                        <span class="font-bold text-slate-900" id="sumDossierId">-</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Client :</span>
+                        <span class="font-bold text-slate-900" id="sumClientName">-</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Date :</span>
+                        <span class="font-semibold text-slate-700" id="sumDate">-</span>
+                    </div>
+                </div>
+
+                <!-- Liste des articles sélectionnés -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Matériel fourni</h4>
+                        <span class="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md" id="sumTotalBadge">0 article</span>
+                    </div>
+                    
+                    <div id="summaryItemsList" class="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden bg-white">
+                        <!-- Injecté dynamiquement -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pied Modale : Boutons d'Export & Sauvegarde -->
+            <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-2.5 shrink-0">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="copySummaryToClipboard()" class="flex items-center justify-center gap-2 bg-white hover:bg-slate-100 active:scale-95 text-slate-800 border border-slate-300 font-bold text-xs sm:text-sm py-3 px-3 rounded-xl shadow-sm transition">
+                        <i data-lucide="copy" class="w-4 h-4 text-indigo-600"></i>
+                        <span>Copier le texte</span>
+                    </button>
+                    <button onclick="exportToCSV()" class="flex items-center justify-center gap-2 bg-white hover:bg-slate-100 active:scale-95 text-slate-800 border border-slate-300 font-bold text-xs sm:text-sm py-3 px-3 rounded-xl shadow-sm transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i>
+                        <span>Exporter CSV</span>
+                    </button>
+                </div>
+                <button onclick="saveToHistory()" class="w-full flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-sm py-3.5 px-4 rounded-xl shadow-md transition">
+                    <i data-lucide="bookmark-check" class="w-4 h-4"></i>
+                    <span>Enregistrer dans l'historique</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. MODALE AJOUTER UN COMPOSANT -->
+    <div id="addComponentModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
+            <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <h3 class="font-bold text-base flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-indigo-400"></i>
+                    Nouveau composant
+                </h3>
+                <button onclick="closeModal('addComponentModal')" class="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleAddComponent(event)" class="p-5 space-y-4">
+                <div>
+                    <label for="newCompName" class="block text-xs font-bold text-slate-700 mb-1.5">Nom du composant *</label>
+                    <input type="text" id="newCompName" required placeholder="Ex: Câble RJ11 2m, Écran 24 pouces..." 
+                        class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 block p-3 font-medium">
+                </div>
+
+                <div>
+                    <label for="newCompCategory" class="block text-xs font-bold text-slate-700 mb-1.5">Catégorie</label>
+                    <select id="newCompCategory" class="w-full bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 block p-3 font-medium">
+                        <option value="Périphériques">Périphériques</option>
+                        <option value="Réseau (UTP)">Réseau (UTP)</option>
+                        <option value="Câbles Vidéo & USB">Câbles Vidéo & USB</option>
+                        <option value="Alimentation">Alimentation</option>
+                        <option value="Personnalisé" selected>Personnalisé</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-2 bg-indigo-50/70 p-3 rounded-xl border border-indigo-100">
+                    <input type="checkbox" id="newCompInitialQty" checked class="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500">
+                    <label for="newCompInitialQty" class="text-xs font-medium text-slate-700">Initialiser la quantité à <strong>1</strong> dans ce dossier</label>
+                </div>
+
+                <div class="pt-2 flex gap-2.5">
+                    <button type="button" onclick="closeModal('addComponentModal')" class="flex-1 py-3 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm rounded-xl transition">
+                        Annuler
+                    </button>
+                    <button type="submit" class="flex-1 py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md transition">
+                        Ajouter à la liste
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. MODALE SAISIE DIRECTE QUANTITÉ -->
+    <div id="qtyModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-xs rounded-3xl shadow-2xl overflow-hidden animate-slide-up">
+            <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <h3 class="font-bold text-sm truncate pr-2" id="qtyModalTitle">Quantité</h3>
+                <button onclick="closeModal('qtyModal')" class="p-1 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form onsubmit="handleDirectQtySubmit(event)" class="p-5 space-y-4">
+                <div>
+                    <label for="directQtyInput" class="block text-xs font-semibold text-slate-500 mb-2 text-center">Saisir la quantité exacte</label>
+                    <input type="number" id="directQtyInput" min="0" max="9999" inputmode="numeric" pattern="[0-9]*" required
+                        class="w-full text-center text-3xl font-extrabold text-indigo-700 bg-slate-50 border-2 border-indigo-200 rounded-2xl py-3 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                </div>
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button type="button" onclick="setQuickQty(0)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">0</button>
+                    <button type="button" onclick="setQuickQty(5)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">5</button>
+                    <button type="button" onclick="setQuickQty(10)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">10</button>
+                    <button type="button" onclick="setQuickQty(20)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold text-slate-700">20</button>
+                </div>
+                <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm rounded-xl shadow-md transition">
+                    Valider
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- 4. MODALE HISTORIQUE DES DOSSIERS -->
+    <div id="historyModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[88vh] flex flex-col overflow-hidden animate-slide-up">
+            <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="history" class="w-5 h-5 text-indigo-400"></i>
+                    <h3 class="font-bold text-base">Historique & Sauvegarde</h3>
+                </div>
+                <button onclick="closeModal('historyModal')" class="p-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <!-- Bloc Sauvegarde & Transfert JSON -->
+            <div class="px-4 py-3.5 bg-indigo-50/80 border-b border-indigo-100 shrink-0 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold uppercase tracking-wider text-indigo-900 flex items-center gap-1.5">
+                        <i data-lucide="database-backup" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        Sauvegarde & Transfert (JSON)
+                    </span>
+                    <span class="text-[11px] text-indigo-600/80 font-medium">Dossiers + Composants</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button onclick="exportFullJSON()" class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-xs py-2.5 px-3 rounded-xl shadow-xs transition">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Exporter JSON (Sauvegarde)</span>
+                    </button>
+                    <button onclick="triggerJSONImport()" class="flex items-center justify-center gap-2 bg-white hover:bg-slate-50 active:scale-95 text-slate-800 border border-slate-300 font-bold text-xs py-2.5 px-3 rounded-xl shadow-xs transition">
+                        <i data-lucide="upload" class="w-4 h-4 text-indigo-600"></i>
+                        <span>Importer JSON</span>
+                    </button>
+                </div>
+                <input type="file" id="jsonImportInput" accept=".json,application/json" class="hidden" onchange="handleJSONFileSelected(event)">
+            </div>
+
+            <div id="historyListContainer" class="p-4 overflow-y-auto space-y-3 flex-1 bg-slate-50">
+                <!-- Généré dynamiquement -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. MODALE CONFIRMATION NOUVEAU DOSSIER (RÉINITIALISATION) -->
+    <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden animate-slide-up p-5 text-center space-y-4">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                <i data-lucide="rotate-ccw" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-lg text-slate-900">Nouveau dossier ?</h3>
+                <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Tous les compteurs seront remis à zéro et les champs dossier/client seront effacés. Vos composants personnalisés seront conservés.
+                </p>
+            </div>
+            <div class="space-y-2 pt-1">
+                <button onclick="saveAndReset()" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl transition">
+                    Sauvegarder l'actuel puis réinitialiser
+                </button>
+                <button onclick="confirmReset()" class="w-full py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl transition">
+                    Réinitialiser sans sauvegarder
+                </button>
+                <button onclick="closeModal('resetModal')" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
+                    Annuler
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. MODALE CONFIRMATION SUPPRESSION (COMPOSANT OU HISTORIQUE) -->
+    <div id="confirmDeleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-xs rounded-3xl shadow-2xl overflow-hidden animate-slide-up p-5 text-center space-y-4">
+            <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-base text-slate-900" id="deleteModalTitle">Supprimer ?</h3>
+                <p class="text-xs text-slate-500 mt-1" id="deleteModalDesc">Cette action est irréversible.</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="closeModal('confirmDeleteModal')" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl">
+                    Annuler
+                </button>
+                <button id="confirmDeleteBtn" class="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl">
+                    Supprimer
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. MODALE IMPORTATION JSON (CHOIX FUSION / REMPLACEMENT) -->
+    <div id="importJSONModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden animate-slide-up p-5 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="file-json" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-base text-slate-900">Restaurer la sauvegarde</h3>
+                    <p class="text-xs text-slate-500" id="importFileSummary">Analyse du fichier...</p>
+                </div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs text-slate-600 space-y-1.5" id="importDetailsBox">
+                <!-- Détails injectés dynamiquement -->
+            </div>
+
+            <div class="space-y-2 pt-1">
+                <button onclick="executeJSONImport('merge')" class="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
+                    <i data-lucide="git-merge" class="w-4 h-4"></i>
+                    <span>Fusionner avec mes données actuelles</span>
+                </button>
+                <button onclick="executeJSONImport('replace')" class="w-full py-3 px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span>Remplacer toutes les données</span>
+                </button>
+                <button onclick="cancelJSONImport()" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition">
+                    Annuler
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST DE NOTIFICATION -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform -translate-y-2">
+        <div class="bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 border border-slate-700">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400" id="toastIcon"></i>
+            <span id="toastMessage">Action effectuée</span>
+        </div>
+    </div>
+
+    <!-- LOGIQUE JAVASCRIPT -->
+    <script>
+        // ==========================================
+        // 1. DONNÉES DE BASE & ÉTAT DE L'APPLICATION
+        // ==========================================
+        const DEFAULT_COMPONENTS = [
+            // Périphériques
+            { id: 'clavier', name: 'Clavier', category: 'Périphériques', isCustom: false },
+            { id: 'souris', name: 'Souris', category: 'Périphériques', isCustom: false },
+            // Réseau (UTP)
+            { id: 'utp-1m', name: 'UTP 1m', category: 'Réseau (UTP)', isCustom: false },
+            { id: 'utp-2m', name: 'UTP 2m', category: 'Réseau (UTP)', isCustom: false },
+            { id: 'utp-3m', name: 'UTP 3m', category: 'Réseau (UTP)', isCustom: false },
+            { id: 'utp-5m', name: 'UTP 5m', category: 'Réseau (UTP)', isCustom: false },
+            { id: 'utp-7m', name: 'UTP 7m', category: 'Réseau (UTP)', isCustom: false },
+            { id: 'utp-10m', name: 'UTP 10m', category: 'Réseau (UTP)', isCustom: false },
+            { id: 'utp-15m', name: 'UTP 15m', category: 'Réseau (UTP)', isCustom: false },
+            // Câbles Vidéo & USB
+            { id: 'hdmi', name: 'HDMI', category: 'Câbles Vidéo & USB', isCustom: false },
+            { id: 'displayport', name: 'DisplayPort', category: 'Câbles Vidéo & USB', isCustom: false },
+            { id: 'usb-b', name: 'USB-B (webcam)', category: 'Câbles Vidéo & USB', isCustom: false },
+            { id: 'usb-c', name: 'USB-C (docking)', category: 'Câbles Vidéo & USB', isCustom: false },
+            // Alimentation
+            { id: 'multiprise-1-5m', name: 'Multiprise 1.5m', category: 'Alimentation', isCustom: false },
+            { id: 'multiprise-3m', name: 'Multiprise 3m', category: 'Alimentation', isCustom: false }
+        ];
+
+        const STORAGE_KEYS = {
+            CATALOG: 'inv_catalog_v1',
+            CURRENT_SESSION: 'inv_current_session_v1',
+            HISTORY: 'inv_history_v1',
+            HANDEDNESS: 'inv_handedness_v1'
+        };
+
+        let state = {
+            catalog: [],
+            quantities: {}, // { componentId: number }
+            meta: {
+                dossierId: '',
+                clientName: '',
+                date: getTodayISO()
+            },
+            history: [],
+            filterMode: 'all', // 'all' | 'selected'
+            isGrouped: true,
+            handedness: 'right', // 'right' (droitier) | 'left' (gaucher)
+            editingQtyId: null,
+            pendingImportData: null
+        };
+
+        // ==========================================
+        // 2. INITIALISATION & STOCKAGE LOCAL
+        // ==========================================
+        function getTodayISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset();
+            const local = new Date(now.getTime() - (offset * 60 * 1000));
+            return local.toISOString().split('T')[0];
+        }
+
+        function formatDateFR(isoDate) {
+            if (!isoDate) return '-';
+            const parts = isoDate.split('-');
+            if (parts.length !== 3) return isoDate;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+
+        function initApp() {
+            try {
+                // Charger le catalogue (base + personnalisés)
+                const savedCatalog = localStorage.getItem(STORAGE_KEYS.CATALOG);
+                if (savedCatalog) {
+                    const parsedCatalog = JSON.parse(savedCatalog);
+                    if (Array.isArray(parsedCatalog) && parsedCatalog.length > 0) {
+                        state.catalog = parsedCatalog;
+                    } else {
+                        state.catalog = [...DEFAULT_COMPONENTS];
+                    }
+                } else {
+                    state.catalog = [...DEFAULT_COMPONENTS];
+                }
+
+                // Charger la session en cours
+                const savedSession = localStorage.getItem(STORAGE_KEYS.CURRENT_SESSION);
+                if (savedSession) {
+                    const parsedSession = JSON.parse(savedSession);
+                    if (parsedSession.meta) {
+                        state.meta = {
+                            dossierId: parsedSession.meta.dossierId || '',
+                            clientName: parsedSession.meta.clientName || '',
+                            date: parsedSession.meta.date || getTodayISO()
+                        };
+                    }
+                    if (parsedSession.quantities && typeof parsedSession.quantities === 'object') {
+                        state.quantities = parsedSession.quantities;
+                    }
+                }
+
+                // Charger l'historique
+                const savedHistory = localStorage.getItem(STORAGE_KEYS.HISTORY);
+                if (savedHistory) {
+                    state.history = JSON.parse(savedHistory);
+                }
+
+                // Charger la préférence droitier / gaucher
+                const savedHandedness = localStorage.getItem(STORAGE_KEYS.HANDEDNESS);
+                if (savedHandedness === 'left' || savedHandedness === 'right') {
+                    state.handedness = savedHandedness;
+                }
+            } catch (e) {
+                console.error("Erreur lors du chargement des données locales:", e);
+                state.catalog = [...DEFAULT_COMPONENTS];
+            }
+
+            // Remplir les champs de l'interface
+            document.getElementById('dossierId').value = state.meta.dossierId;
+            document.getElementById('clientName').value = state.meta.clientName;
+            document.getElementById('dossierDate').value = state.meta.date;
+
+            applyHandednessUI();
+            updateHistoryBadge();
+            renderComponents();
+            updateTotalsUI();
+            lucide.createIcons();
+        }
+
+        function saveCatalog() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(state.catalog));
+            } catch (e) {
+                console.error("Erreur sauvegarde catalogue:", e);
+            }
+        }
+
+        function saveCurrentSession() {
+            try {
+                const payload = {
+                    meta: state.meta,
+                    quantities: state.quantities
+                };
+                localStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, JSON.stringify(payload));
+                const statusEl = document.getElementById('autoSaveStatus');
+                if (statusEl) {
+                    statusEl.textContent = 'Sauvegardé à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                }
+            } catch (e) {
+                console.error("Erreur sauvegarde session:", e);
+            }
+        }
+
+        function saveHistoryStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history));
+                updateHistoryBadge();
+            } catch (e) {
+                console.error("Erreur sauvegarde historique:", e);
+            }
+        }
+
+        function handleMetaChange() {
+            state.meta.dossierId = document.getElementById('dossierId').value.trim();
+            state.meta.clientName = document.getElementById('clientName').value.trim();
+            state.meta.date = document.getElementById('dossierDate').value || getTodayISO();
+
+            if (state.meta.dossierId) {
+                setFieldInvalid('dossierId', 'dossierIdError', false);
+            }
+            if (state.meta.clientName) {
+                setFieldInvalid('clientName', 'clientNameError', false);
+            }
+
+            saveCurrentSession();
+            updateTotalsUI();
+        }
+
+        function setFieldInvalid(inputId, errorId, isInvalid) {
+            const inputEl = document.getElementById(inputId);
+            const errorEl = document.getElementById(errorId);
+            if (!inputEl || !errorEl) return;
+
+            if (isInvalid) {
+                inputEl.classList.remove('border-slate-300', 'focus:ring-indigo-500', 'focus:border-indigo-500');
+                inputEl.classList.add('border-rose-500', 'bg-rose-50/40', 'focus:ring-rose-500', 'focus:border-rose-500');
+                errorEl.classList.remove('hidden');
+            } else {
+                inputEl.classList.remove('border-rose-500', 'bg-rose-50/40', 'focus:ring-rose-500', 'focus:border-rose-500');
+                inputEl.classList.add('border-slate-300', 'focus:ring-indigo-500', 'focus:border-indigo-500');
+                errorEl.classList.add('hidden');
+            }
+        }
+
+        function validateRequiredMeta(focusFirstInvalid = true) {
+            const dossierMissing = !state.meta.dossierId || state.meta.dossierId.trim() === '';
+            const clientMissing = !state.meta.clientName || state.meta.clientName.trim() === '';
+
+            setFieldInvalid('dossierId', 'dossierIdError', dossierMissing);
+            setFieldInvalid('clientName', 'clientNameError', clientMissing);
+
+            if (dossierMissing || clientMissing) {
+                showToast('Veuillez renseigner le N° de dossier et le client', 'alert-circle');
+                if (focusFirstInvalid) {
+                    const target = document.getElementById(dossierMissing ? 'dossierId' : 'clientName');
+                    if (target) {
+                        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        target.focus();
+                    }
+                }
+                return false;
+            }
+            return true;
+        }
+
+        // ==========================================
+        // 3. ERGONOMIE (DROITIER / GAUCHER) & FILTRES
+        // ==========================================
+        function toggleHandedness() {
+            state.handedness = state.handedness === 'right' ? 'left' : 'right';
+            try {
+                localStorage.setItem(STORAGE_KEYS.HANDEDNESS, state.handedness);
+            } catch (e) {
+                console.error("Erreur sauvegarde ergonomie", e);
+            }
+            applyHandednessUI();
+            renderComponents();
+            lucide.createIcons();
+            showToast(state.handedness === 'left' ? 'Mode gaucher activé (boutons à gauche)' : 'Mode droitier activé (boutons à droite)');
+        }
+
+        function applyHandednessUI() {
+            const isLeft = state.handedness === 'left';
+            const labelEl = document.getElementById('handednessLabel');
+            const btnEl = document.getElementById('handednessBtn');
+            const bottomBar = document.getElementById('bottomBarContainer');
+
+            if (labelEl) {
+                labelEl.textContent = isLeft ? 'Gaucher' : 'Droitier';
+            }
+            if (btnEl) {
+                if (isLeft) {
+                    btnEl.classList.add('border-amber-500/50', 'bg-slate-800/90');
+                } else {
+                    btnEl.classList.remove('border-amber-500/50', 'bg-slate-800/90');
+                }
+            }
+            if (bottomBar) {
+                if (isLeft) {
+                    bottomBar.classList.add('flex-row-reverse');
+                } else {
+                    bottomBar.classList.remove('flex-row-reverse');
+                }
+            }
+        }
+
+        function setFilterMode(mode) {
+            state.filterMode = mode;
+            const allBtn = document.getElementById('filterAllBtn');
+            const selBtn = document.getElementById('filterSelectedBtn');
+
+            if (mode === 'all') {
+                allBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
+                selBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+            } else {
+                selBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
+                allBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+            }
+            renderComponents();
+        }
+
+        function toggleGroupView() {
+            state.isGrouped = !state.isGrouped;
+            document.getElementById('groupToggleText').textContent = state.isGrouped ? 'Groupés' : 'Liste simple';
+            renderComponents();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById('searchInput');
+            input.value = '';
+            renderComponents();
+            input.focus();
+        }
+
+        // ==========================================
+        // 4. RENDU DE LA LISTE DES COMPOSANTS
+        // ==========================================
+        function renderComponents() {
+            const container = document.getElementById('componentsContainer');
+            const searchInput = document.getElementById('searchInput');
+            const clearBtn = document.getElementById('clearSearchBtn');
+            const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+
+            if (clearBtn) {
+                if (query.length > 0) {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
+            }
+
+            // Mise à jour des compteurs sur les onglets de filtre
+            const totalCatalog = state.catalog.length;
+            const totalSelected = state.catalog.filter(c => (state.quantities[c.id] || 0) > 0).length;
+            document.getElementById('countAll').textContent = totalCatalog;
+            document.getElementById('countSelected').textContent = totalSelected;
+
+            // Filtrage par mode et recherche
+            const filtered = state.catalog.filter(comp => {
+                const qty = state.quantities[comp.id] || 0;
+                if (state.filterMode === 'selected' && qty === 0) return false;
+                if (query && !comp.name.toLowerCase().includes(query) && !comp.category.toLowerCase().includes(query)) {
+                    return false;
+                }
+                return true;
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/80 shadow-xs space-y-2">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                            <i data-lucide="search-x" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-bold text-slate-700">Aucun composant trouvé</p>
+                        <p class="text-xs text-slate-500">Modifiez votre recherche ou ajoutez un nouveau composant avec le bouton "Ajouter".</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            if (!state.isGrouped) {
+                container.innerHTML = `
+                    <div class="space-y-2">
+                        ${filtered.map(comp => renderComponentCard(comp)).join('')}
+                    </div>
+                `;
+            } else {
+                // Regrouper par catégorie en préservant l'ordre d'apparition
+                const groups = {};
+                filtered.forEach(comp => {
+                    const cat = comp.category || 'Autres';
+                    if (!groups[cat]) groups[cat] = [];
+                    groups[cat].push(comp);
+                });
+
+                container.innerHTML = Object.entries(groups).map(([category, items]) => {
+                    const groupTotal = items.reduce((sum, item) => sum + (state.quantities[item.id] || 0), 0);
+                    return `
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between px-1">
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${escapeHTML(category)}</h3>
+                                ${groupTotal > 0 ? `<span class="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">${groupTotal} pièce${groupTotal > 1 ? 's' : ''}</span>` : ''}
+                            </div>
+                            <div class="space-y-2">
+                                ${items.map(comp => renderComponentCard(comp)).join('')}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            lucide.createIcons();
+        }
+
+        function renderComponentCard(comp) {
+            const qty = state.quantities[comp.id] || 0;
+            const isSelected = qty > 0;
+            const isLeft = state.handedness === 'left';
+
+            return `
+                <div class="flex ${isLeft ? 'flex-row-reverse' : 'flex-row'} items-center justify-between p-3 sm:p-3.5 rounded-2xl border transition-all duration-150 ${
+                    isSelected 
+                    ? 'bg-indigo-50/70 border-indigo-300 shadow-sm' 
+                    : 'bg-white border-slate-200/80 shadow-xs'
+                }">
+                    <!-- Nom & Infos du composant -->
+                    <div class="flex items-center gap-2.5 min-w-0 ${isLeft ? 'pl-2' : 'pr-2'}">
+                        <div class="w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? 'bg-indigo-600' : 'bg-slate-200'}"></div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-sm sm:text-base truncate ${isSelected ? 'text-indigo-950' : 'text-slate-800'}">
+                                    ${escapeHTML(comp.name)}
+                                </span>
+                                ${comp.isCustom ? `
+                                    <button onclick="askDeleteCustomComponent('${comp.id}', '${escapeAttr(comp.name)}')" class="text-slate-400 hover:text-rose-500 p-1 rounded-lg transition" title="Supprimer ce composant personnalisé">
+                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
+                            ${!state.isGrouped ? `<span class="text-[11px] text-slate-400 block">${escapeHTML(comp.category)}</span>` : ''}
+                        </div>
+                    </div>
+
+                    <!-- Contrôles tactiles (- / Quantité / +) -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <button onclick="updateQty('${comp.id}', -1)" 
+                            class="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg transition active:scale-90 ${
+                                qty > 0 
+                                ? 'bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 shadow-xs' 
+                                : 'bg-slate-100 text-slate-400 border border-slate-200/60'
+                            }" aria-label="Diminuer ${escapeAttr(comp.name)}">
+                            <i data-lucide="minus" class="w-5 h-5 stroke-[2.5]"></i>
+                        </button>
+
+                        <button onclick="openDirectQtyModal('${comp.id}')" 
+                            class="min-w-[46px] h-11 px-2 rounded-xl font-extrabold text-base sm:text-lg text-center transition active:scale-95 ${
+                                isSelected 
+                                ? 'bg-indigo-600 text-white shadow-sm' 
+                                : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                            }" title="Cliquer pour saisir un nombre">
+                            ${qty}
+                        </button>
+
+                        <button onclick="updateQty('${comp.id}', 1)" 
+                            class="w-11 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-90 text-white flex items-center justify-center shadow-sm transition"
+                            aria-label="Augmenter ${escapeAttr(comp.name)}">
+                            <i data-lucide="plus" class="w-5 h-5 stroke-[2.5]"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==========================================
+        // 5. ACTIONS DE COMPTAGE
+        // ==========================================
+        function updateQty(id, delta) {
+            const current = state.quantities[id] || 0;
+            const next = Math.max(0, current + delta);
+            
+            if (next === 0) {
+                delete state.quantities[id];
+            } else {
+                state.quantities[id] = next;
+            }
+
+            // Vibration haptique légère sur mobile si supportée
+            if (navigator.vibrate) {
+                navigator.vibrate(12);
+            }
+
+            saveCurrentSession();
+            renderComponents();
+            updateTotalsUI();
+        }
+
+        function openDirectQtyModal(id) {
+            const comp = state.catalog.find(c => c.id === id);
+            if (!comp) return;
+            
+            state.editingQtyId = id;
+            document.getElementById('qtyModalTitle').textContent = comp.name;
+            const input = document.getElementById('directQtyInput');
+            input.value = state.quantities[id] || 0;
+            
+            openModal('qtyModal');
+            setTimeout(() => {
+                input.focus();
+                input.select();
+            }, 100);
+        }
+
+        function setQuickQty(val) {
+            document.getElementById('directQtyInput').value = val;
+        }
+
+        function handleDirectQtySubmit(e) {
+            e.preventDefault();
+            if (!state.editingQtyId) return;
+            
+            const rawVal = parseInt(document.getElementById('directQtyInput').value, 10);
+            const validVal = isNaN(rawVal) ? 0 : Math.max(0, rawVal);
+
+            if (validVal === 0) {
+                delete state.quantities[state.editingQtyId];
+            } else {
+                state.quantities[state.editingQtyId] = validVal;
+            }
+
+            saveCurrentSession();
+            renderComponents();
+            updateTotalsUI();
+            closeModal('qtyModal');
+        }
+
+        function updateTotalsUI() {
+            let totalPieces = 0;
+            let totalRefs = 0;
+
+            state.catalog.forEach(comp => {
+                const q = state.quantities[comp.id] || 0;
+                if (q > 0) {
+                    totalPieces += q;
+                    totalRefs++;
+                }
+            });
+
+            document.getElementById('totalItemsCount').textContent = totalPieces;
+            document.getElementById('totalRefsText').textContent = `${totalRefs} référence${totalRefs > 1 ? 's' : ''} sélectionnée${totalRefs > 1 ? 's' : ''}`;
+
+            // Mise à jour de l'aperçu dossier dans la barre du bas
+            const previewEl = document.getElementById('footerDossierPreview');
+            const statusPill = document.getElementById('dossierStatusPill');
+            
+            if (state.meta.dossierId || state.meta.clientName) {
+                const parts = [state.meta.dossierId, state.meta.clientName].filter(Boolean);
+                previewEl.textContent = parts.join(' • ');
+                statusPill.textContent = state.meta.dossierId || 'Actif';
+                statusPill.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700';
+            } else {
+                previewEl.textContent = 'Dossier non renseigné';
+                statusPill.textContent = 'Nouveau';
+                statusPill.className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600';
+            }
+        }
+
+        // ==========================================
+        // 6. AJOUT & SUPPRESSION DE COMPOSANTS
+        // ==========================================
+        function openAddComponentModal() {
+            document.getElementById('newCompName').value = '';
+            document.getElementById('newCompInitialQty').checked = true;
+            openModal('addComponentModal');
+            setTimeout(() => document.getElementById('newCompName').focus(), 100);
+        }
+
+        function handleAddComponent(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('newCompName');
+            const categoryInput = document.getElementById('newCompCategory');
+            const initQtyCheckbox = document.getElementById('newCompInitialQty');
+
+            const name = nameInput.value.trim();
+            if (!name) return;
+
+            // Vérifier doublon
+            const exists = state.catalog.some(c => c.name.toLowerCase() === name.toLowerCase());
+            if (exists) {
+                showToast('Ce composant existe déjà dans la liste', 'alert-circle');
+                return;
+            }
+
+            const newId = 'custom-' + Date.now();
+            const newComp = {
+                id: newId,
+                name: name,
+                category: categoryInput.value,
+                isCustom: true
+            };
+
+            state.catalog.push(newComp);
+            saveCatalog();
+
+            if (initQtyCheckbox.checked) {
+                state.quantities[newId] = 1;
+                saveCurrentSession();
+            }
+
+            closeModal('addComponentModal');
+            renderComponents();
+            updateTotalsUI();
+            showToast(`"${name}" ajouté à la liste`);
+        }
+
+        function askDeleteCustomComponent(id, name) {
+            document.getElementById('deleteModalTitle').textContent = `Supprimer "${name}" ?`;
+            document.getElementById('deleteModalDesc').textContent = 'Ce composant personnalisé sera retiré de votre liste de base.';
+            
+            const confirmBtn = document.getElementById('confirmDeleteBtn');
+            confirmBtn.onclick = () => {
+                state.catalog = state.catalog.filter(c => c.id !== id);
+                delete state.quantities[id];
+                saveCatalog();
+                saveCurrentSession();
+                renderComponents();
+                updateTotalsUI();
+                closeModal('confirmDeleteModal');
+                showToast('Composant supprimé');
+            };
+
+            openModal('confirmDeleteModal');
+        }
+
+        // ==========================================
+        // 7. RÉCAPITULATIF, COPIE, CSV & HISTORIQUE
+        // ==========================================
+        function getSelectedItemsList() {
+            return state.catalog
+                .map(comp => ({
+                    ...comp,
+                    qty: state.quantities[comp.id] || 0
+                }))
+                .filter(item => item.qty > 0);
+        }
+
+        function openSummaryModal() {
+            if (!validateRequiredMeta(true)) return;
+
+            const selected = getSelectedItemsList();
+            const totalPieces = selected.reduce((sum, item) => sum + item.qty, 0);
+
+            document.getElementById('sumDossierId').textContent = state.meta.dossierId || 'Non renseigné';
+            document.getElementById('sumClientName').textContent = state.meta.clientName || 'Non renseigné';
+            document.getElementById('sumDate').textContent = formatDateFR(state.meta.date);
+            document.getElementById('sumTotalBadge').textContent = `${totalPieces} pièce${totalPieces > 1 ? 's' : ''}`;
+
+            const listEl = document.getElementById('summaryItemsList');
+            if (selected.length === 0) {
+                listEl.innerHTML = `
+                    <div class="p-6 text-center text-slate-400 text-xs">
+                        Aucun composant sélectionné pour le moment.
+                    </div>
+                `;
+            } else {
+                listEl.innerHTML = selected.map(item => `
+                    <div class="flex items-center justify-between px-4 py-3 text-sm">
+                        <div>
+                            <span class="font-bold text-slate-800">${escapeHTML(item.name)}</span>
+                            <span class="block text-[11px] text-slate-400">${escapeHTML(item.category)}</span>
+                        </div>
+                        <span class="font-extrabold text-indigo-700 bg-indigo-50 px-3 py-1 rounded-lg">
+                            x ${item.qty}
+                        </span>
+                    </div>
+                `).join('');
+            }
+
+            openModal('summaryModal');
+        }
+
+        function copySummaryToClipboard() {
+            const selected = getSelectedItemsList();
+            if (selected.length === 0) {
+                showToast('Aucun article à copier', 'alert-circle');
+                return;
+            }
+
+            const totalPieces = selected.reduce((sum, item) => sum + item.qty, 0);
+            const dossier = state.meta.dossierId || 'N/A';
+            const client = state.meta.clientName || 'N/A';
+            const dateStr = formatDateFR(state.meta.date);
+
+            let text = `📦 RÉCAPITULATIF MATÉRIEL\n`;
+            text += `──────────────────────────\n`;
+            text += `• Dossier : ${dossier}\n`;
+            text += `• Client  : ${client}\n`;
+            text += `• Date    : ${dateStr}\n`;
+            text += `──────────────────────────\n\n`;
+            text += `Composants fournis :\n`;
+
+            selected.forEach(item => {
+                text += `- ${item.name} : ${item.qty}\n`;
+            });
+
+            text += `\nTotal : ${totalPieces} pièce${totalPieces > 1 ? 's' : ''} (${selected.length} référence${selected.length > 1 ? 's' : ''})`;
+
+            // Copie fiable compatible iframe/mobile
+            const textArea = document.createElement('textarea');
+            textArea.value = text;
+            textArea.style.position = 'fixed';
+            textArea.style.left = '-9999px';
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Récapitulatif copié dans le presse-papiers !');
+            } catch (err) {
+                showToast('Impossible de copier le texte', 'alert-circle');
+            }
+            document.body.removeChild(textArea);
+        }
+
+        function exportToCSV() {
+            const selected = getSelectedItemsList();
+            if (selected.length === 0) {
+                showToast('Aucun article à exporter', 'alert-circle');
+                return;
+            }
+
+            const dossier = (state.meta.dossierId || 'Sans_Dossier').replace(/;/g, ',');
+            const client = (state.meta.clientName || 'Sans_Client').replace(/;/g, ',');
+            const dateStr = formatDateFR(state.meta.date);
+
+            // En-tête CSV compatible Excel FR (séparateur point-virgule)
+            let csvRows = [
+                ['Dossier', 'Client', 'Date', 'Catégorie', 'Composant', 'Quantité'].join(';')
+            ];
+
+            selected.forEach(item => {
+                const row = [
+                    `"${dossier}"`,
+                    `"${client}"`,
+                    `"${dateStr}"`,
+                    `"${item.category.replace(/"/g, '""')}"`,
+                    `"${item.name.replace(/"/g, '""')}"`,
+                    item.qty
+                ];
+                csvRows.push(row.join(';'));
+            });
+
+            // Ajout du BOM UTF-8 (\uFEFF) pour une ouverture parfaite des accents sous Excel
+            const csvContent = '\uFEFF' + csvRows.join('\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+
+            const cleanFileName = `Materiel_${dossier}_${client}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `${cleanFileName}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('Fichier CSV téléchargé');
+        }
+
+        // ==========================================
+        // 8. GESTION DE L'HISTORIQUE & RÉINITIALISATION
+        // ==========================================
+        function saveToHistory(silent = false) {
+            if (!validateRequiredMeta(!silent)) return false;
+
+            const selected = getSelectedItemsList();
+            if (selected.length === 0) {
+                if (!silent) showToast('Aucun composant sélectionné dans ce dossier', 'alert-circle');
+                return false;
+            }
+
+            const totalPieces = selected.reduce((sum, item) => sum + item.qty, 0);
+            const record = {
+                id: 'hist-' + Date.now(),
+                savedAt: new Date().toISOString(),
+                meta: { ...state.meta },
+                quantities: { ...state.quantities },
+                totalPieces: totalPieces,
+                totalRefs: selected.length
+            };
+
+            // Si un dossier porte déjà exactement le même numéro non vide, on le met à jour
+            if (state.meta.dossierId) {
+                const existingIdx = state.history.findIndex(
+                    h => h.meta.dossierId && h.meta.dossierId.toLowerCase() === state.meta.dossierId.toLowerCase()
+                );
+                if (existingIdx !== -1) {
+                    state.history[existingIdx] = record;
+                } else {
+                    state.history.unshift(record);
+                }
+            } else {
+                state.history.unshift(record);
+            }
+
+            saveHistoryStorage();
+            if (!silent) {
+                closeModal('summaryModal');
+                showToast('Dossier enregistré dans l\'historique');
+            }
+            return true;
+        }
+
+        function updateHistoryBadge() {
+            const badge = document.getElementById('historyBadge');
+            if (state.history.length > 0) {
+                badge.textContent = state.history.length;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function openHistoryModal() {
+            const container = document.getElementById('historyListContainer');
+            
+            if (state.history.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-10 px-4">
+                        <div class="w-12 h-12 bg-slate-200/70 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3">
+                            <i data-lucide="folder-open" class="w-6 h-6"></i>
+                        </div>
+                        <p class="text-sm font-bold text-slate-700">Aucun dossier archivé</p>
+                        <p class="text-xs text-slate-500 mt-1">Utilisez le bouton "Récapitulatif" puis "Enregistrer dans l'historique" pour archiver vos dossiers.</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = state.history.map(item => {
+                    const title = item.meta.dossierId || 'Dossier sans numéro';
+                    const client = item.meta.clientName || 'Client non précisé';
+                    const dateStr = formatDateFR(item.meta.date);
+
+                    return `
+                        <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-xs space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="font-bold text-sm text-slate-900 block">${escapeHTML(title)}</span>
+                                    <span class="text-xs text-slate-500 font-medium">${escapeHTML(client)} • ${dateStr}</span>
+                                </div>
+                                <span class="bg-indigo-50 text-indigo-700 text-xs font-extrabold px-2.5 py-1 rounded-lg shrink-0">
+                                    ${item.totalPieces} pièce${item.totalPieces > 1 ? 's' : ''}
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
+                                <button onclick="loadFromHistory('${item.id}')" class="flex-1 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition">
+                                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                                    Charger ce dossier
+                                </button>
+                                <button onclick="deleteHistoryItem('${item.id}')" class="p-2 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl transition" title="Supprimer de l'historique">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            openModal('historyModal');
+            lucide.createIcons();
+        }
+
+        function loadFromHistory(historyId) {
+            const record = state.history.find(h => h.id === historyId);
+            if (!record) return;
+
+            state.meta = { ...record.meta };
+            state.quantities = { ...record.quantities };
+
+            document.getElementById('dossierId').value = state.meta.dossierId || '';
+            document.getElementById('clientName').value = state.meta.clientName || '';
+            document.getElementById('dossierDate').value = state.meta.date || getTodayISO();
+
+            saveCurrentSession();
+            renderComponents();
+            updateTotalsUI();
+            closeModal('historyModal');
+            showToast('Dossier chargé');
+        }
+
+        function deleteHistoryItem(historyId) {
+            state.history = state.history.filter(h => h.id !== historyId);
+            saveHistoryStorage();
+            openHistoryModal(); // Rafraîchir la vue
+            showToast('Archive supprimée');
+        }
+
+        function openResetModal() {
+            openModal('resetModal');
+        }
+
+        function saveAndReset() {
+            if (!saveToHistory(false)) return;
+            confirmReset();
+            showToast('Dossier archivé et compteurs remis à zéro');
+        }
+
+        function confirmReset() {
+            state.quantities = {};
+            state.meta = {
+                dossierId: '',
+                clientName: '',
+                date: getTodayISO()
+            };
+            state.filterMode = 'all';
+
+            document.getElementById('dossierId').value = '';
+            document.getElementById('clientName').value = '';
+            document.getElementById('dossierDate').value = state.meta.date;
+            document.getElementById('searchInput').value = '';
+
+            setFieldInvalid('dossierId', 'dossierIdError', false);
+            setFieldInvalid('clientName', 'clientNameError', false);
+
+            setFilterMode('all');
+            saveCurrentSession();
+            updateTotalsUI();
+            closeModal('resetModal');
+            showToast('Nouveau dossier prêt');
+        }
+
+        // ==========================================
+        // 8B. EXPORT & IMPORT JSON (SAUVEGARDE COMPLÈTE)
+        // ==========================================
+        function exportFullJSON() {
+            try {
+                const customComponents = state.catalog.filter(c => c.isCustom);
+                const backupPayload = {
+                    app: 'InventaireMaterielClient',
+                    version: 1,
+                    exportedAt: new Date().toISOString(),
+                    data: {
+                        catalog: state.catalog,
+                        customComponents: customComponents,
+                        currentSession: {
+                            meta: { ...state.meta },
+                            quantities: { ...state.quantities }
+                        },
+                        history: state.history
+                    }
+                };
+
+                const jsonString = JSON.stringify(backupPayload, null, 2);
+                const blob = new Blob([jsonString], { type: 'application/json;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+
+                const dateStr = getTodayISO();
+                const fileName = `sauvegarde_composants_${dateStr}.json`;
+
+                const link = document.createElement('a');
+                link.setAttribute('href', url);
+                link.setAttribute('download', fileName);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                showToast(`Sauvegarde téléchargée (${fileName})`);
+            } catch (e) {
+                console.error("Erreur lors de l'export JSON:", e);
+                showToast("Erreur lors de l'exportation JSON", 'alert-circle');
+            }
+        }
+
+        function triggerJSONImport() {
+            const input = document.getElementById('jsonImportInput');
+            input.value = ''; // Permet de re-sélectionner le même fichier
+            input.click();
+        }
+
+        function handleJSONFileSelected(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const validatedData = validateBackupPayload(parsed);
+
+                    if (!validatedData) {
+                        showToast('Format de fichier JSON invalide ou incompatible', 'alert-circle');
+                        return;
+                    }
+
+                    state.pendingImportData = validatedData;
+
+                    // Préparer le résumé pour la modale de confirmation
+                    const historyCount = validatedData.history.length;
+                    const customCount = validatedData.customComponents.length;
+                    const hasActiveSession = Object.keys(validatedData.currentSession.quantities || {}).length > 0 || 
+                                             Boolean(validatedData.currentSession.meta?.dossierId || validatedData.currentSession.meta?.clientName);
+
+                    document.getElementById('importFileSummary').textContent = file.name;
+                    document.getElementById('importDetailsBox').innerHTML = `
+                        <div class="flex justify-between">
+                            <span>Dossiers archivés :</span>
+                            <strong class="text-slate-900">${historyCount} dossier${historyCount > 1 ? 's' : ''}</strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Composants personnalisés :</span>
+                            <strong class="text-slate-900">${customCount} élément${customCount > 1 ? 's' : ''}</strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Dossier actif inclus :</span>
+                            <strong class="text-slate-900">${hasActiveSession ? (validatedData.currentSession.meta?.dossierId || 'Oui') : 'Vide'}</strong>
+                        </div>
+                    `;
+
+                    openModal('importJSONModal');
+                    lucide.createIcons();
+                } catch (err) {
+                    console.error("Erreur de lecture JSON:", err);
+                    showToast('Impossible de lire le fichier JSON', 'alert-circle');
+                }
+            };
+            reader.onerror = function() {
+                showToast('Erreur lors de la lecture du fichier', 'alert-circle');
+            };
+            reader.readAsText(file);
+        }
+
+        function validateBackupPayload(parsed) {
+            if (!parsed || typeof parsed !== 'object') return null;
+
+            // Supporte le format encapsulé { app, data: {...} } ou un format plat
+            const source = (parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+
+            const isValidHistory = Array.isArray(source.history);
+            const isValidCatalog = Array.isArray(source.catalog);
+            const isValidCustom = Array.isArray(source.customComponents);
+
+            if (!isValidHistory && !isValidCatalog && !isValidCustom && !source.currentSession) {
+                return null;
+            }
+
+            // Extraire les composants personnalisés propres
+            let extractedCustom = [];
+            if (isValidCustom) {
+                extractedCustom = source.customComponents.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string');
+            } else if (isValidCatalog) {
+                extractedCustom = source.catalog.filter(c => c && c.isCustom && typeof c.id === 'string' && typeof c.name === 'string');
+            }
+
+            // Nettoyer l'historique
+            const cleanHistory = isValidHistory ? source.history.filter(h => h && typeof h === 'object' && h.meta && h.quantities) : [];
+
+            // Nettoyer la session active
+            const cleanSession = {
+                meta: {
+                    dossierId: source.currentSession?.meta?.dossierId || '',
+                    clientName: source.currentSession?.meta?.clientName || '',
+                    date: source.currentSession?.meta?.date || getTodayISO()
+                },
+                quantities: (source.currentSession?.quantities && typeof source.currentSession.quantities === 'object') 
+                    ? source.currentSession.quantities 
+                    : {}
+            };
+
+            return {
+                catalog: isValidCatalog ? source.catalog : null,
+                customComponents: extractedCustom,
+                history: cleanHistory,
+                currentSession: cleanSession
+            };
+        }
+
+        function executeJSONImport(mode) {
+            const imported = state.pendingImportData;
+            if (!imported) return;
+
+            if (mode === 'replace') {
+                // Remplacement complet tout en garantissant les 15 composants de base
+                const baseIds = new Set(DEFAULT_COMPONENTS.map(c => c.id));
+                const customOnes = imported.customComponents.filter(c => !baseIds.has(c.id)).map(c => ({
+                    ...c,
+                    isCustom: true,
+                    category: c.category || 'Personnalisé'
+                }));
+
+                state.catalog = [...DEFAULT_COMPONENTS, ...customOnes];
+                state.history = [...imported.history];
+                state.meta = { ...imported.currentSession.meta };
+                state.quantities = { ...imported.currentSession.quantities };
+            } else {
+                // Fusion intelligente sans doublons
+                const existingNames = new Set(state.catalog.map(c => c.name.toLowerCase()));
+                const existingIds = new Set(state.catalog.map(c => c.id));
+
+                imported.customComponents.forEach(comp => {
+                    if (!existingIds.has(comp.id) && !existingNames.has(comp.name.toLowerCase())) {
+                        state.catalog.push({
+                            ...comp,
+                            isCustom: true,
+                            category: comp.category || 'Personnalisé'
+                        });
+                        existingIds.add(comp.id);
+                        existingNames.add(comp.name.toLowerCase());
+                    }
+                });
+
+                // Fusion de l'historique (évite les doublons d'ID)
+                const existingHistIds = new Set(state.history.map(h => h.id));
+                const newRecords = imported.history.filter(h => !existingHistIds.has(h.id));
+                state.history = [...newRecords, ...state.history];
+
+                // Si le dossier actif actuel est vide, charger celui de la sauvegarde
+                const currentIsEmpty = Object.keys(state.quantities).length === 0 && !state.meta.dossierId && !state.meta.clientName;
+                if (currentIsEmpty && imported.currentSession) {
+                    state.meta = { ...imported.currentSession.meta };
+                    state.quantities = { ...imported.currentSession.quantities };
+                }
+            }
+
+            // Persistences et rafraîchissement immédiat de l'interface
+            saveCatalog();
+            saveHistoryStorage();
+            saveCurrentSession();
+
+            document.getElementById('dossierId').value = state.meta.dossierId || '';
+            document.getElementById('clientName').value = state.meta.clientName || '';
+            document.getElementById('dossierDate').value = state.meta.date || getTodayISO();
+
+            state.pendingImportData = null;
+            closeModal('importJSONModal');
+            openHistoryModal(); // Met à jour la liste d'historique visible
+            renderComponents();
+            updateTotalsUI();
+
+            showToast(mode === 'replace' ? 'Sauvegarde restaurée avec succès' : 'Données fusionnées avec succès');
+        }
+
+        function cancelJSONImport() {
+            state.pendingImportData = null;
+            closeModal('importJSONModal');
+        }
+
+        // ==========================================
+        // 9. UTILITAIRES UI (MODALES, TOAST, SÉCURITÉ)
+        // ==========================================
+        function openModal(id) {
+            document.getElementById(id).classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+            document.body.style.overflow = '';
+        }
+
+        let toastTimeout;
+        function showToast(message, iconName = 'check-circle-2') {
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toastMessage');
+            const iconEl = document.getElementById('toastIcon');
+
+            msgEl.textContent = message;
+            iconEl.setAttribute('data-lucide', iconName);
+            iconEl.className = iconName === 'alert-circle' ? 'w-4 h-4 text-amber-400' : 'w-4 h-4 text-emerald-400';
+            lucide.createIcons();
+
+            toast.classList.remove('opacity-0', '-translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+            }, 2600);
+        }
+
+        function escapeHTML(str) {
+            if (!str) return '';
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                "'": '&#39;',
+                '"': '&quot;'
+            }[tag]));
+        }
+
+        function escapeAttr(str) {
+            if (!str) return '';
+            return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+        }
+
+        // Fermer les modales en cliquant sur l'arrière-plan
+        window.addEventListener('click', (e) => {
+            const modals = ['summaryModal', 'addComponentModal', 'qtyModal', 'historyModal', 'resetModal', 'confirmDeleteModal', 'importJSONModal'];
+            modals.forEach(id => {
+                const el = document.getElementById(id);
+                if (e.target === el) closeModal(id);
+            });
+        });
+
+        // Démarrage
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
