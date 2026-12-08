@@ -106,6 +106,12 @@
             </div>
             
             <div class="flex items-center gap-2">
+                <!-- Bouton Bascule Gaucher / Droitier -->
+                <button onclick="toggleHandedness()" id="handednessBtn" class="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold transition border border-slate-700" title="Inverser la position des boutons (Droitier / Gaucher)">
+                    <i data-lucide="hand" class="w-4 h-4 text-amber-400"></i>
+                    <span id="handednessLabel">Droitier</span>
+                </button>
+
                 <!-- Bouton Historique -->
                 <button onclick="openHistoryModal()" class="relative flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-200 px-3 py-2 rounded-xl text-xs font-semibold transition border border-slate-700" title="Historique des dossiers">
                     <i data-lucide="history" class="w-4 h-4 text-indigo-400"></i>
@@ -219,7 +225,7 @@
 
     <!-- BARRE INFÉRIEURE FIXE (RÉSUMÉ & ACTION) -->
     <div class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_-5px_rgba(0,0,0,0.08)]">
-        <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+        <div id="bottomBarContainer" class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
                 <div class="bg-indigo-50 border border-indigo-100 px-3 py-1.5 rounded-xl text-center min-w-[64px]">
                     <span class="block text-lg font-extrabold text-indigo-700 leading-none" id="totalItemsCount">0</span>
@@ -532,8 +538,8 @@
             // Câbles Vidéo & USB
             { id: 'hdmi', name: 'HDMI', category: 'Câbles Vidéo & USB', isCustom: false },
             { id: 'displayport', name: 'DisplayPort', category: 'Câbles Vidéo & USB', isCustom: false },
-            { id: 'usb-b', name: 'USB-B', category: 'Câbles Vidéo & USB', isCustom: false },
-            { id: 'usb-c', name: 'USB-C', category: 'Câbles Vidéo & USB', isCustom: false },
+            { id: 'usb-b', name: 'USB-B (webcam)', category: 'Câbles Vidéo & USB', isCustom: false },
+            { id: 'usb-c', name: 'USB-C (docking)', category: 'Câbles Vidéo & USB', isCustom: false },
             // Alimentation
             { id: 'multiprise-1-5m', name: 'Multiprise 1.5m', category: 'Alimentation', isCustom: false },
             { id: 'multiprise-3m', name: 'Multiprise 3m', category: 'Alimentation', isCustom: false }
@@ -542,7 +548,8 @@
         const STORAGE_KEYS = {
             CATALOG: 'inv_catalog_v1',
             CURRENT_SESSION: 'inv_current_session_v1',
-            HISTORY: 'inv_history_v1'
+            HISTORY: 'inv_history_v1',
+            HANDEDNESS: 'inv_handedness_v1'
         };
 
         let state = {
@@ -556,6 +563,7 @@
             history: [],
             filterMode: 'all', // 'all' | 'selected'
             isGrouped: true,
+            handedness: 'right', // 'right' (droitier) | 'left' (gaucher)
             editingQtyId: null,
             pendingImportData: null
         };
@@ -564,17 +572,17 @@
         // 2. INITIALISATION & STOCKAGE LOCAL
         // ==========================================
         function getTodayISO() {
-            const today = new Date();
-            const offset = today.getTimezoneOffset();
-            const localDate = new Date(today.getTime() - (offset * 60 * 1000));
-            return localDate.toISOString().split('T')[0];
+            const now = new Date();
+            const offset = now.getTimezoneOffset();
+            const local = new Date(now.getTime() - (offset * 60 * 1000));
+            return local.toISOString().split('T')[0];
         }
 
         function formatDateFR(isoDate) {
             if (!isoDate) return '-';
-            const [y, m, d] = isoDate.split('-');
-            if (!y || !m || !d) return isoDate;
-            return `${d}/${m}/${y}`;
+            const parts = isoDate.split('-');
+            if (parts.length !== 3) return isoDate;
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
         }
 
         function initApp() {
@@ -582,28 +590,42 @@
                 // Charger le catalogue (base + personnalisés)
                 const savedCatalog = localStorage.getItem(STORAGE_KEYS.CATALOG);
                 if (savedCatalog) {
-                    state.catalog = JSON.parse(savedCatalog);
+                    const parsedCatalog = JSON.parse(savedCatalog);
+                    if (Array.isArray(parsedCatalog) && parsedCatalog.length > 0) {
+                        state.catalog = parsedCatalog;
+                    } else {
+                        state.catalog = [...DEFAULT_COMPONENTS];
+                    }
                 } else {
                     state.catalog = [...DEFAULT_COMPONENTS];
-                    saveCatalog();
                 }
 
                 // Charger la session en cours
                 const savedSession = localStorage.getItem(STORAGE_KEYS.CURRENT_SESSION);
                 if (savedSession) {
-                    const parsed = JSON.parse(savedSession);
-                    state.quantities = parsed.quantities || {};
-                    state.meta = {
-                        dossierId: parsed.meta?.dossierId || '',
-                        clientName: parsed.meta?.clientName || '',
-                        date: parsed.meta?.date || getTodayISO()
-                    };
+                    const parsedSession = JSON.parse(savedSession);
+                    if (parsedSession.meta) {
+                        state.meta = {
+                            dossierId: parsedSession.meta.dossierId || '',
+                            clientName: parsedSession.meta.clientName || '',
+                            date: parsedSession.meta.date || getTodayISO()
+                        };
+                    }
+                    if (parsedSession.quantities && typeof parsedSession.quantities === 'object') {
+                        state.quantities = parsedSession.quantities;
+                    }
                 }
 
                 // Charger l'historique
                 const savedHistory = localStorage.getItem(STORAGE_KEYS.HISTORY);
                 if (savedHistory) {
                     state.history = JSON.parse(savedHistory);
+                }
+
+                // Charger la préférence droitier / gaucher
+                const savedHandedness = localStorage.getItem(STORAGE_KEYS.HANDEDNESS);
+                if (savedHandedness === 'left' || savedHandedness === 'right') {
+                    state.handedness = savedHandedness;
                 }
             } catch (e) {
                 console.error("Erreur lors du chargement des données locales:", e);
@@ -615,6 +637,7 @@
             document.getElementById('clientName').value = state.meta.clientName;
             document.getElementById('dossierDate').value = state.meta.date;
 
+            applyHandednessUI();
             updateHistoryBadge();
             renderComponents();
             updateTotalsUI();
@@ -625,29 +648,23 @@
             try {
                 localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(state.catalog));
             } catch (e) {
-                console.error("Erreur sauvegarde catalogue", e);
+                console.error("Erreur sauvegarde catalogue:", e);
             }
         }
 
         function saveCurrentSession() {
             try {
-                const sessionData = {
+                const payload = {
                     meta: state.meta,
-                    quantities: state.quantities,
-                    updatedAt: new Date().toISOString()
+                    quantities: state.quantities
                 };
-                localStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, JSON.stringify(sessionData));
-                
-                // Petit retour visuel discret dans l'en-tête
+                localStorage.setItem(STORAGE_KEYS.CURRENT_SESSION, JSON.stringify(payload));
                 const statusEl = document.getElementById('autoSaveStatus');
-                statusEl.textContent = 'Enregistré à l\'instant';
-                statusEl.classList.add('text-emerald-400');
-                setTimeout(() => {
-                    statusEl.textContent = 'Sauvegarde auto active';
-                    statusEl.classList.remove('text-emerald-400');
-                }, 1500);
+                if (statusEl) {
+                    statusEl.textContent = 'Sauvegardé à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+                }
             } catch (e) {
-                console.error("Erreur sauvegarde session", e);
+                console.error("Erreur sauvegarde session:", e);
             }
         }
 
@@ -656,151 +673,163 @@
                 localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(state.history));
                 updateHistoryBadge();
             } catch (e) {
-                console.error("Erreur sauvegarde historique", e);
+                console.error("Erreur sauvegarde historique:", e);
             }
         }
 
-        // ==========================================
-        // 3. GESTION DES MÉTADONNÉES & FILTRES
-        // ==========================================
         function handleMetaChange() {
             state.meta.dossierId = document.getElementById('dossierId').value.trim();
             state.meta.clientName = document.getElementById('clientName').value.trim();
-            state.meta.date = document.getElementById('dossierDate').value;
+            state.meta.date = document.getElementById('dossierDate').value || getTodayISO();
             saveCurrentSession();
             updateTotalsUI();
         }
 
+        // ==========================================
+        // 3. ERGONOMIE (DROITIER / GAUCHER) & FILTRES
+        // ==========================================
+        function toggleHandedness() {
+            state.handedness = state.handedness === 'right' ? 'left' : 'right';
+            try {
+                localStorage.setItem(STORAGE_KEYS.HANDEDNESS, state.handedness);
+            } catch (e) {
+                console.error("Erreur sauvegarde ergonomie", e);
+            }
+            applyHandednessUI();
+            renderComponents();
+            lucide.createIcons();
+            showToast(state.handedness === 'left' ? 'Mode gaucher activé (boutons à gauche)' : 'Mode droitier activé (boutons à droite)');
+        }
+
+        function applyHandednessUI() {
+            const isLeft = state.handedness === 'left';
+            const labelEl = document.getElementById('handednessLabel');
+            const btnEl = document.getElementById('handednessBtn');
+            const bottomBar = document.getElementById('bottomBarContainer');
+
+            if (labelEl) {
+                labelEl.textContent = isLeft ? 'Gaucher' : 'Droitier';
+            }
+            if (btnEl) {
+                if (isLeft) {
+                    btnEl.classList.add('border-amber-500/50', 'bg-slate-800/90');
+                } else {
+                    btnEl.classList.remove('border-amber-500/50', 'bg-slate-800/90');
+                }
+            }
+            if (bottomBar) {
+                if (isLeft) {
+                    bottomBar.classList.add('flex-row-reverse');
+                } else {
+                    bottomBar.classList.remove('flex-row-reverse');
+                }
+            }
+        }
+
         function setFilterMode(mode) {
             state.filterMode = mode;
-            const btnAll = document.getElementById('filterAllBtn');
-            const btnSel = document.getElementById('filterSelectedBtn');
+            const allBtn = document.getElementById('filterAllBtn');
+            const selBtn = document.getElementById('filterSelectedBtn');
 
             if (mode === 'all') {
-                btnAll.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
-                btnSel.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+                allBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
+                selBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
             } else {
-                btnSel.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
-                btnAll.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+                selBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-sm';
+                allBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
             }
             renderComponents();
         }
 
         function toggleGroupView() {
             state.isGrouped = !state.isGrouped;
-            const textEl = document.getElementById('groupToggleText');
-            const btnEl = document.getElementById('groupToggleBtn');
-            
-            if (state.isGrouped) {
-                textEl.textContent = 'Groupés';
-                btnEl.classList.add('bg-white', 'text-slate-600');
-                btnEl.classList.remove('bg-indigo-50', 'text-indigo-700', 'border-indigo-200');
-            } else {
-                textEl.textContent = 'Liste simple';
-                btnEl.classList.remove('bg-white', 'text-slate-600');
-                btnEl.classList.add('bg-indigo-50', 'text-indigo-700', 'border-indigo-200');
-            }
+            document.getElementById('groupToggleText').textContent = state.isGrouped ? 'Groupés' : 'Liste simple';
             renderComponents();
         }
 
         function clearSearch() {
-            document.getElementById('searchInput').value = '';
+            const input = document.getElementById('searchInput');
+            input.value = '';
             renderComponents();
+            input.focus();
         }
 
         // ==========================================
         // 4. RENDU DE LA LISTE DES COMPOSANTS
         // ==========================================
-        function getCategoryIcon(category) {
-            switch (category) {
-                case 'Périphériques': return 'mouse';
-                case 'Réseau (UTP)': return 'network';
-                case 'Câbles Vidéo & USB': return 'cable';
-                case 'Alimentation': return 'plug';
-                default: return 'box';
-            }
-        }
-
         function renderComponents() {
             const container = document.getElementById('componentsContainer');
             const searchInput = document.getElementById('searchInput');
             const clearBtn = document.getElementById('clearSearchBtn');
-            const query = searchInput.value.toLowerCase().trim();
+            const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
 
-            // Afficher/masquer bouton effacer recherche
-            if (query.length > 0) {
-                clearBtn.classList.remove('hidden');
-            } else {
-                clearBtn.classList.add('hidden');
+            if (clearBtn) {
+                if (query.length > 0) {
+                    clearBtn.classList.remove('hidden');
+                } else {
+                    clearBtn.classList.add('hidden');
+                }
             }
 
-            // Filtrer les composants
+            // Mise à jour des compteurs sur les onglets de filtre
+            const totalCatalog = state.catalog.length;
+            const totalSelected = state.catalog.filter(c => (state.quantities[c.id] || 0) > 0).length;
+            document.getElementById('countAll').textContent = totalCatalog;
+            document.getElementById('countSelected').textContent = totalSelected;
+
+            // Filtrage par mode et recherche
             const filtered = state.catalog.filter(comp => {
                 const qty = state.quantities[comp.id] || 0;
-                const matchesSearch = comp.name.toLowerCase().includes(query) || comp.category.toLowerCase().includes(query);
-                const matchesMode = state.filterMode === 'all' || qty > 0;
-                return matchesSearch && matchesMode;
+                if (state.filterMode === 'selected' && qty === 0) return false;
+                if (query && !comp.name.toLowerCase().includes(query) && !comp.category.toLowerCase().includes(query)) {
+                    return false;
+                }
+                return true;
             });
-
-            // Mettre à jour les compteurs des onglets
-            document.getElementById('countAll').textContent = state.catalog.length;
-            const selectedRefsCount = state.catalog.filter(c => (state.quantities[c.id] || 0) > 0).length;
-            document.getElementById('countSelected').textContent = selectedRefsCount;
 
             if (filtered.length === 0) {
                 container.innerHTML = `
-                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/80 shadow-sm">
-                        <div class="w-12 h-12 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <div class="bg-white rounded-2xl p-8 text-center border border-slate-200/80 shadow-xs space-y-2">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
                             <i data-lucide="search-x" class="w-6 h-6"></i>
                         </div>
                         <p class="text-sm font-bold text-slate-700">Aucun composant trouvé</p>
-                        <p class="text-xs text-slate-500 mt-1">
-                            ${state.filterMode === 'selected' ? 'Aucun article n\'a encore une quantité supérieure à 0.' : 'Essayez un autre terme ou ajoutez un nouveau composant.'}
-                        </p>
-                        ${state.filterMode === 'selected' ? `
-                            <button onclick="setFilterMode('all')" class="mt-4 px-4 py-2 bg-indigo-50 text-indigo-700 font-bold text-xs rounded-xl">
-                                Voir tous les composants
-                            </button>
-                        ` : ''}
+                        <p class="text-xs text-slate-500">Modifiez votre recherche ou ajoutez un nouveau composant avec le bouton "Ajouter".</p>
                     </div>
                 `;
                 lucide.createIcons();
                 return;
             }
 
-            if (state.isGrouped) {
-                // Regrouper par catégorie
+            if (!state.isGrouped) {
+                container.innerHTML = `
+                    <div class="space-y-2">
+                        ${filtered.map(comp => renderComponentCard(comp)).join('')}
+                    </div>
+                `;
+            } else {
+                // Regrouper par catégorie en préservant l'ordre d'apparition
                 const groups = {};
                 filtered.forEach(comp => {
-                    if (!groups[comp.category]) groups[comp.category] = [];
-                    groups[comp.category].push(comp);
+                    const cat = comp.category || 'Autres';
+                    if (!groups[cat]) groups[cat] = [];
+                    groups[cat].push(comp);
                 });
 
-                let html = '';
-                for (const [category, items] of Object.entries(groups)) {
-                    const groupTotal = items.reduce((acc, item) => acc + (state.quantities[item.id] || 0), 0);
-                    html += `
+                container.innerHTML = Object.entries(groups).map(([category, items]) => {
+                    const groupTotal = items.reduce((sum, item) => sum + (state.quantities[item.id] || 0), 0);
+                    return `
                         <div class="space-y-2">
                             <div class="flex items-center justify-between px-1">
-                                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                                    <i data-lucide="${getCategoryIcon(category)}" class="w-3.5 h-3.5 text-indigo-500"></i>
-                                    ${escapeHTML(category)}
-                                </h3>
-                                ${groupTotal > 0 ? `<span class="text-[11px] font-bold text-indigo-700 bg-indigo-100/80 px-2 py-0.5 rounded-full">${groupTotal} pièce${groupTotal > 1 ? 's' : ''}</span>` : ''}
+                                <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">${escapeHTML(category)}</h3>
+                                ${groupTotal > 0 ? `<span class="text-[11px] font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">${groupTotal} pièce${groupTotal > 1 ? 's' : ''}</span>` : ''}
                             </div>
                             <div class="space-y-2">
                                 ${items.map(comp => renderComponentCard(comp)).join('')}
                             </div>
                         </div>
                     `;
-                }
-                container.innerHTML = html;
-            } else {
-                container.innerHTML = `
-                    <div class="space-y-2">
-                        ${filtered.map(comp => renderComponentCard(comp)).join('')}
-                    </div>
-                `;
+                }).join('');
             }
 
             lucide.createIcons();
@@ -809,15 +838,16 @@
         function renderComponentCard(comp) {
             const qty = state.quantities[comp.id] || 0;
             const isSelected = qty > 0;
+            const isLeft = state.handedness === 'left';
 
             return `
-                <div class="flex items-center justify-between p-3 sm:p-3.5 rounded-2xl border transition-all duration-150 ${
+                <div class="flex ${isLeft ? 'flex-row-reverse' : 'flex-row'} items-center justify-between p-3 sm:p-3.5 rounded-2xl border transition-all duration-150 ${
                     isSelected 
                     ? 'bg-indigo-50/70 border-indigo-300 shadow-sm' 
                     : 'bg-white border-slate-200/80 shadow-xs'
                 }">
                     <!-- Nom & Infos du composant -->
-                    <div class="flex items-center gap-2.5 min-w-0 pr-2">
+                    <div class="flex items-center gap-2.5 min-w-0 ${isLeft ? 'pl-2' : 'pr-2'}">
                         <div class="w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? 'bg-indigo-600' : 'bg-slate-200'}"></div>
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5">
