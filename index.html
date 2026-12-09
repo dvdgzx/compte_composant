@@ -211,10 +211,17 @@
                 </div>
 
                 <!-- Tri / Groupement rapide -->
-                <button onclick="toggleGroupView()" id="groupToggleBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0 transition">
-                    <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600"></i>
-                    <span id="groupToggleText">Groupés</span>
-                </button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="toggleReorderMode()" id="reorderToggleBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition" title="Réorganiser l'ordre des composants">
+                        <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        <span id="reorderToggleText">Trier</span>
+                    </button>
+
+                    <button onclick="toggleGroupView()" id="groupToggleBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition">
+                        <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-600"></i>
+                        <span id="groupToggleText">Liste simple</span>
+                    </button>
+                </div>
             </div>
         </section>
 
@@ -564,7 +571,8 @@
             },
             history: [],
             filterMode: 'all', // 'all' | 'selected'
-            isGrouped: true,
+            isGrouped: false,
+            isReordering: false,
             handedness: 'right', // 'right' (droitier) | 'left' (gaucher)
             editingQtyId: null,
             pendingImportData: null
@@ -794,6 +802,62 @@
             renderComponents();
         }
 
+        function toggleReorderMode() {
+            state.isReordering = !state.isReordering;
+            const btn = document.getElementById('reorderToggleBtn');
+            const label = document.getElementById('reorderToggleText');
+
+            if (state.isReordering) {
+                btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 border border-indigo-600 text-white shadow-sm transition';
+                label.textContent = 'Terminer';
+                // Passer automatiquement sur "Tous" pour réorganiser l'ensemble du catalogue
+                if (state.filterMode !== 'all') {
+                    setFilterMode('all');
+                    return;
+                }
+            } else {
+                btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition';
+                label.textContent = 'Trier';
+            }
+            renderComponents();
+        }
+
+        function moveComponent(id, direction) {
+            const currentIndex = state.catalog.findIndex(c => c.id === id);
+            if (currentIndex === -1) return;
+
+            const currentComp = state.catalog[currentIndex];
+
+            if (!state.isGrouped) {
+                // Déplacement global dans la liste simple
+                const targetIndex = currentIndex + direction;
+                if (targetIndex < 0 || targetIndex >= state.catalog.length) return;
+
+                const [moved] = state.catalog.splice(currentIndex, 1);
+                state.catalog.splice(targetIndex, 0, moved);
+            } else {
+                // Déplacement au sein de la même catégorie en mode groupé
+                const sameCatIndices = state.catalog
+                    .map((c, idx) => ((c.category || 'Autres') === (currentComp.category || 'Autres') ? idx : -1))
+                    .filter(idx => idx !== -1);
+
+                const posInCat = sameCatIndices.indexOf(currentIndex);
+                const targetPosInCat = posInCat + direction;
+                if (targetPosInCat < 0 || targetPosInCat >= sameCatIndices.length) return;
+
+                const targetGlobalIndex = sameCatIndices[targetPosInCat];
+                const [moved] = state.catalog.splice(currentIndex, 1);
+                state.catalog.splice(targetGlobalIndex, 0, moved);
+            }
+
+            if (navigator.vibrate) {
+                navigator.vibrate(10);
+            }
+
+            saveCatalog();
+            renderComponents();
+        }
+
         function clearSearch() {
             const input = document.getElementById('searchInput');
             input.value = '';
@@ -887,21 +951,92 @@
             const isSelected = qty > 0;
             const isLeft = state.handedness === 'left';
 
+            // Déterminer si le bouton Monter / Descendre est actif
+            let canMoveUp = false;
+            let canMoveDown = false;
+            if (state.isReordering) {
+                if (!state.isGrouped) {
+                    const idx = state.catalog.findIndex(c => c.id === comp.id);
+                    canMoveUp = idx > 0;
+                    canMoveDown = idx !== -1 && idx < state.catalog.length - 1;
+                } else {
+                    const sameCat = state.catalog.filter(c => (c.category || 'Autres') === (comp.category || 'Autres'));
+                    const idxInCat = sameCat.findIndex(c => c.id === comp.id);
+                    canMoveUp = idxInCat > 0;
+                    canMoveDown = idxInCat !== -1 && idxInCat < sameCat.length - 1;
+                }
+            }
+
+            const rightControlsHTML = state.isReordering ? `
+                <!-- Contrôles de réorganisation (Monter / Descendre) -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="moveComponent('${comp.id}', -1)" ${!canMoveUp ? 'disabled' : ''}
+                        class="w-11 h-11 rounded-xl flex items-center justify-center transition active:scale-90 ${
+                            canMoveUp 
+                            ? 'bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 shadow-xs' 
+                            : 'bg-slate-100 text-slate-300 border border-slate-200/60 cursor-not-allowed'
+                        }" aria-label="Monter ${escapeAttr(comp.name)}" title="Monter">
+                        <i data-lucide="chevron-up" class="w-5 h-5 stroke-[2.5]"></i>
+                    </button>
+
+                    <button onclick="moveComponent('${comp.id}', 1)" ${!canMoveDown ? 'disabled' : ''}
+                        class="w-11 h-11 rounded-xl flex items-center justify-center transition active:scale-90 ${
+                            canMoveDown 
+                            ? 'bg-indigo-50 border border-indigo-200 text-indigo-700 hover:bg-indigo-100 shadow-xs' 
+                            : 'bg-slate-100 text-slate-300 border border-slate-200/60 cursor-not-allowed'
+                        }" aria-label="Descendre ${escapeAttr(comp.name)}" title="Descendre">
+                        <i data-lucide="chevron-down" class="w-5 h-5 stroke-[2.5]"></i>
+                    </button>
+                </div>
+            ` : `
+                <!-- Contrôles tactiles (- / Quantité / +) -->
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button onclick="updateQty('${comp.id}', -1)" 
+                        class="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg transition active:scale-90 ${
+                            qty > 0 
+                            ? 'bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 shadow-xs' 
+                            : 'bg-slate-100 text-slate-400 border border-slate-200/60'
+                        }" aria-label="Diminuer ${escapeAttr(comp.name)}">
+                        <i data-lucide="minus" class="w-5 h-5 stroke-[2.5]"></i>
+                    </button>
+
+                    <button onclick="openDirectQtyModal('${comp.id}')" 
+                        class="min-w-[46px] h-11 px-2 rounded-xl font-extrabold text-base sm:text-lg text-center transition active:scale-95 ${
+                            isSelected 
+                            ? 'bg-indigo-600 text-white shadow-sm' 
+                            : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
+                        }" title="Cliquer pour saisir un nombre">
+                        ${qty}
+                    </button>
+
+                    <button onclick="updateQty('${comp.id}', 1)" 
+                        class="w-11 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-90 text-white flex items-center justify-center shadow-sm transition"
+                        aria-label="Augmenter ${escapeAttr(comp.name)}">
+                        <i data-lucide="plus" class="w-5 h-5 stroke-[2.5]"></i>
+                    </button>
+                </div>
+            `;
+
             return `
                 <div class="flex ${isLeft ? 'flex-row-reverse' : 'flex-row'} items-center justify-between p-3 sm:p-3.5 rounded-2xl border transition-all duration-150 ${
-                    isSelected 
-                    ? 'bg-indigo-50/70 border-indigo-300 shadow-sm' 
-                    : 'bg-white border-slate-200/80 shadow-xs'
+                    state.isReordering
+                    ? 'bg-white border-indigo-200/90 shadow-xs'
+                    : isSelected 
+                        ? 'bg-indigo-50/70 border-indigo-300 shadow-sm' 
+                        : 'bg-white border-slate-200/80 shadow-xs'
                 }">
                     <!-- Nom & Infos du composant -->
                     <div class="flex items-center gap-2.5 min-w-0 ${isLeft ? 'pl-2' : 'pr-2'}">
-                        <div class="w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? 'bg-indigo-600' : 'bg-slate-200'}"></div>
+                        ${state.isReordering 
+                            ? `<i data-lucide="grip-vertical" class="w-4 h-4 text-indigo-400 shrink-0"></i>`
+                            : `<div class="w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? 'bg-indigo-600' : 'bg-slate-200'}"></div>`
+                        }
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5">
-                                <span class="font-bold text-sm sm:text-base truncate ${isSelected ? 'text-indigo-950' : 'text-slate-800'}">
+                                <span class="font-bold text-sm sm:text-base truncate ${isSelected && !state.isReordering ? 'text-indigo-950' : 'text-slate-800'}">
                                     ${escapeHTML(comp.name)}
                                 </span>
-                                ${comp.isCustom ? `
+                                ${comp.isCustom && !state.isReordering ? `
                                     <button onclick="askDeleteCustomComponent('${comp.id}', '${escapeAttr(comp.name)}')" class="text-slate-400 hover:text-rose-500 p-1 rounded-lg transition" title="Supprimer ce composant personnalisé">
                                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                                     </button>
@@ -911,32 +1046,7 @@
                         </div>
                     </div>
 
-                    <!-- Contrôles tactiles (- / Quantité / +) -->
-                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <button onclick="updateQty('${comp.id}', -1)" 
-                            class="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg transition active:scale-90 ${
-                                qty > 0 
-                                ? 'bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 shadow-xs' 
-                                : 'bg-slate-100 text-slate-400 border border-slate-200/60'
-                            }" aria-label="Diminuer ${escapeAttr(comp.name)}">
-                            <i data-lucide="minus" class="w-5 h-5 stroke-[2.5]"></i>
-                        </button>
-
-                        <button onclick="openDirectQtyModal('${comp.id}')" 
-                            class="min-w-[46px] h-11 px-2 rounded-xl font-extrabold text-base sm:text-lg text-center transition active:scale-95 ${
-                                isSelected 
-                                ? 'bg-indigo-600 text-white shadow-sm' 
-                                : 'bg-slate-50 text-slate-600 border border-slate-200 hover:bg-slate-100'
-                            }" title="Cliquer pour saisir un nombre">
-                            ${qty}
-                        </button>
-
-                        <button onclick="updateQty('${comp.id}', 1)" 
-                            class="w-11 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-90 text-white flex items-center justify-center shadow-sm transition"
-                            aria-label="Augmenter ${escapeAttr(comp.name)}">
-                            <i data-lucide="plus" class="w-5 h-5 stroke-[2.5]"></i>
-                        </button>
-                    </div>
+                    ${rightControlsHTML}
                 </div>
             `;
         }
