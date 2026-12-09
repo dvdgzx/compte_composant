@@ -533,9 +533,6 @@
         // 1. DONNÉES DE BASE & ÉTAT DE L'APPLICATION
         // ==========================================
         const DEFAULT_COMPONENTS = [
-            // Périphériques
-            { id: 'clavier', name: 'Clavier', category: 'Périphériques', isCustom: false },
-            { id: 'souris', name: 'Souris', category: 'Périphériques', isCustom: false },
             // Réseau (UTP)
             { id: 'utp-1m', name: 'UTP 1m', category: 'Réseau (UTP)', isCustom: false },
             { id: 'utp-2m', name: 'UTP 2m', category: 'Réseau (UTP)', isCustom: false },
@@ -544,16 +541,19 @@
             { id: 'utp-7m', name: 'UTP 7m', category: 'Réseau (UTP)', isCustom: false },
             { id: 'utp-10m', name: 'UTP 10m', category: 'Réseau (UTP)', isCustom: false },
             { id: 'utp-15m', name: 'UTP 15m', category: 'Réseau (UTP)', isCustom: false },
+            // Alimentation
+            { id: 'multiprise-1-5m', name: 'Multiprise 1.5m', category: 'Alimentation', isCustom: false },
+            { id: 'multiprise-3m', name: 'Multiprise 3m', category: 'Alimentation', isCustom: false },
+            { id: 'alim-simple', name: 'Alimentation simple', category: 'Alimentation', isCustom: false },
+            { id: 'alim-double', name: 'Alimmentation double (Y)', category: 'Alimentation', isCustom: false }, 
             // Câbles Vidéo & USB
             { id: 'hdmi', name: 'HDMI', category: 'Câbles Vidéo & USB', isCustom: false },
             { id: 'displayport', name: 'DisplayPort', category: 'Câbles Vidéo & USB', isCustom: false },
             { id: 'usb-b', name: 'USB-B (webcam)', category: 'Câbles Vidéo & USB', isCustom: false },
             { id: 'usb-c', name: 'USB-C (docking)', category: 'Câbles Vidéo & USB', isCustom: false },
-            // Alimentation
-            { id: 'multiprise-1-5m', name: 'Multiprise 1.5m', category: 'Alimentation', isCustom: false },
-            { id: 'multiprise-3m', name: 'Multiprise 3m', category: 'Alimentation', isCustom: false },
-            { id: 'alim-simple', name: 'Alimentation simple', category: 'Alimentation', isCustom: false },
-            { id: 'alim-double', name: 'Alimmentation double (Y)', category: 'Alimentation', isCustom: false },    
+            // Périphériques
+            { id: 'clavier', name: 'Clavier', category: 'Périphériques', isCustom: false },
+            { id: 'souris', name: 'Souris', category: 'Périphériques', isCustom: false },
         ];
 
         const STORAGE_KEYS = {
